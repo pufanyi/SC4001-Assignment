@@ -154,55 +154,57 @@ class EarlyStopper:
     
 #To display logits
 class MLP(nn.Module):
-    def __init__(self, input_dim=57, hidden_sizes=[256, 128, 64, 32]):  
-        super(MLP, self).__init__()
+    def __init__(
+        self,
+        input_dim,
+        output_dim,
+        width_list=[256, 128, 64, 32],
+        dropout_rate=0.2,
+        weight_decay=0.01,
+    ):
+        super().__init__()
         
-        # Build layers dynamically based on hidden_sizes
+        self.input_dim = input_dim
+        self.output_dim = output_dim
+        self.width_list = width_list
+        self.dropout_rate = dropout_rate
+        
         layers = []
-        current_input_size = input_dim
         
-        # Add hidden layers with tapering pattern
-        for hidden_size in hidden_sizes:
-            layers.append(nn.Linear(current_input_size, hidden_size))
+        layers.append(nn.Linear(input_dim, width_list[0]))
+        layers.append(nn.ReLU())
+        layers.append(nn.Dropout(dropout_rate))
+        
+        for i in range(len(width_list) - 1):
+            layers.append(nn.Linear(width_list[i], width_list[i + 1]))
             layers.append(nn.ReLU())
-            layers.append(nn.Dropout(0.2))
-            current_input_size = hidden_size
+            layers.append(nn.Dropout(dropout_rate))
         
-        # Add output layer
-        layers.append(nn.Linear(current_input_size, 1))
-        layers.append(nn.Sigmoid())
+        layers.append(nn.Linear(width_list[-1], output_dim))
+        layers.append(nn.Softmax(dim=1))
         
-        self.mlp_stack = nn.Sequential(*layers)
-
-    def forward(self, x, return_logits=False):
-        if return_logits:
-            # Remove the last sigmoid layer to get logits
-            layers = list(self.mlp_stack.children())[:-1]  # All layers except sigmoid
-            x = nn.Sequential(*layers)(x)
-            logits = x
-            prob = torch.sigmoid(logits)
-            return (logits, prob)
-        else:
-            return self.mlp_stack(x)
-
-
+        self.model = nn.Sequential(*layers)
+    
+    def forward(self, x):
+        return self.model(x)
 
 # Define a dataset class to avoid redundant definitions
 class AudioDataset(Dataset):
-    def __init__(self, X, y):
-        # Ensure X is a tensor
-        self.X = torch.tensor(X, dtype=torch.float32) if not isinstance(X, torch.Tensor) else X
-
-        # Handle y: check if it's a Pandas Series/DataFrame or a Tensor
-        if isinstance(y, torch.Tensor):
-            self.y = y.float().view(-1, 1)  # Ensure it's float and correctly shaped
+    def __init__(self, features, labels):
+        # Handle both numpy arrays and pandas DataFrames/Series
+        if isinstance(features, pd.DataFrame):
+            self.features = features.values
         else:
-            self.y = torch.tensor(y.to_numpy().reshape(-1, 1), dtype=torch.float32)  # Keep old behavior
-
+            self.features = features
+            
+        if isinstance(labels, pd.Series):
+            self.labels = labels.values
+        else:
+            self.labels = labels
+    
     def __len__(self):
-        return len(self.y)
-
+        return len(self.features)
+    
     def __getitem__(self, idx):
-        return self.X[idx], self.y[idx]
-
+        return self.features[idx], self.labels[idx]
 
