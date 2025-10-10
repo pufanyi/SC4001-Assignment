@@ -157,7 +157,6 @@ class MLP(nn.Module):
     def __init__(
         self,
         input_dim,
-        output_dim,
         width_list=[256, 128, 64, 32],
         dropout_rate=0.2,
         weight_decay=0.01,
@@ -165,7 +164,6 @@ class MLP(nn.Module):
         super().__init__()
         
         self.input_dim = input_dim
-        self.output_dim = output_dim
         self.width_list = width_list
         self.dropout_rate = dropout_rate
         
@@ -180,13 +178,13 @@ class MLP(nn.Module):
             layers.append(nn.ReLU())
             layers.append(nn.Dropout(dropout_rate))
         
-        layers.append(nn.Linear(width_list[-1], output_dim))
-        layers.append(nn.Softmax(dim=1))
+        layers.append(nn.Linear(width_list[-1], 1))
+        layers.append(nn.Sigmoid())
         
         self.model = nn.Sequential(*layers)
     
     def forward(self, x):
-        return self.model(x)
+        return self.model(x).squeeze(-1)
 
 # Define a dataset class to avoid redundant definitions
 class AudioDataset(Dataset):
